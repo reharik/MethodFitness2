@@ -20,6 +20,9 @@ on:
     # build workflow's name or this never starts (a "+" in it did exactly that).
     workflows: ['build and deploy QA']
     types: [completed]
+    # Only builds of qa are deployed, so only they get a test run (and a line
+    # in the Actions list).
+    branches: [qa]
   workflow_dispatch:
     inputs:
       suite:
@@ -38,9 +41,13 @@ permissions:
   pull-requests: write   # and on the pull request that was merged into qa
 
 # Same group as the build workflow: a deploy waits for a test run and the other
-# way round, one at a time against the small QA box.
+# way round, one at a time against the small QA box. A run that is going to skip
+# itself stays out of the group, so it cannot push a waiting qa build out of the queue.
 concurrency:
-  group: qa-pipeline
+  group: >-
+    ${{ (github.event_name == 'workflow_dispatch'
+         || (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'qa'))
+        && 'qa-pipeline' || format('e2e-not-run-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
