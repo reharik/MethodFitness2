@@ -6,7 +6,7 @@ name: build + deploy QA
 #   feature/**   build only
 #   qa           build, then deploy to the QA site; the browser tests (e2e.yml,
 #                its own line in the Actions list) start when this run is green.
-#                Progress is noted on the pull request that was merged.
+#                Progress shows at the top of the pull request that was merged.
 #   production   build only; this is the build PROD is deployed from, by hand.
 #
 # Work goes feature -> pull request into qa -> pull request from qa into
@@ -41,7 +41,7 @@ env:
   CONFIGURATION: Release
 
 jobs:
-  # Tells the merged pull request that its build has started.
+  # Shows on the merged pull request that its build has started.
   announce:
     if: github.event_name == 'push' && github.ref_name == 'qa'
     runs-on: ubuntu-latest
@@ -335,7 +335,7 @@ jobs:
         run: |
           .github/scripts/pr-note.sh "$GITHUB_SHA" "\`${GITHUB_SHA:0:7}\` is on QA now, ready to try at http://qa.reports.methodfit.net. The browser tests start next."
 
-  # Tells the merged pull request when the build or the deploy did not finish.
+  # Shows on the merged pull request that the build or the deploy did not finish.
   report-failure:
     needs: [build, deploy-qa]
     if: failure() && github.event_name == 'push' && github.ref_name == 'qa'
