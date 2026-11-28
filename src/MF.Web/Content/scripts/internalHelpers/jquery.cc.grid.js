@@ -11,18 +11,28 @@ if (typeof cc.grid == 'undefined') {
 (function($) {
    $.fn.AsGrid = function(gridDefinition, userOptions) {
         if(!this)return;
+        var colModel = cc.grid.columnService.columnModel(gridDefinition);
+        // Phones show lists in larger type (mobile.css), so each column gets more room.
+        if (MF.isPhone()) {
+            $.each(colModel, function(i, col) {
+                col.width = Math.round((parseInt(col.width, 10) || 100) * 1.35);
+            });
+        }
         var gridDefaultOptions = {
             url: gridDefinition.Url,
             datatype: 'json',
             mtype: 'GET',
             colNames: cc.grid.columnService.columnNames(gridDefinition),
-            colModel: cc.grid.columnService.columnModel(gridDefinition),
+            colModel: colModel,
             rowNum: 10000,
             scroll:false,
             altRows:true,
 //            height:"100%",
             width:"100%",
             autowidth:true,
+            // On a phone the columns keep a readable width and the list scrolls sideways,
+            // rather than every column being squeezed into the screen.
+            shrinkToFit: !MF.isPhone(),
             multiselect: true,
             // here we move the value of the entityId to ParentId since it's the Id of the containing element
             // and set EntityId to RowId as RowId is for the Particular entity we want to change

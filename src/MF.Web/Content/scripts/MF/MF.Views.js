@@ -75,6 +75,8 @@ MF.Views.View = Backbone.View.extend({
         this.elementsViewmodel.destroy();
       }
       this.remove();
+      // a screen's error bars leave with it; otherwise they follow the user around
+      if($.noty && $.noty.closeAllErrorsByViewId){ $.noty.closeAllErrorsByViewId(this.cid); }
 
       this.closeChildren();
 
@@ -253,7 +255,8 @@ MF.Views.PopupView = MF.Views.View.extend({
 
         $(this.el).dialog({
             modal: true,
-            width: this.options.width||550,
+            // never wider than the screen (phones)
+            width: Math.min(this.options.width||550, $(window).width()-12),
             buttons:this.options.buttons,
             title: this.options.title,
             close:function(){

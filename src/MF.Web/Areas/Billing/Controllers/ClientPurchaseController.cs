@@ -48,7 +48,6 @@ namespace MF.Web.Areas.Billing.Controllers
 
         public CustomJsonResult AddUpdate(ViewModel input)
         {
-//            var payment = input.EntityId > 0 ? _repository.Find<Payment>(input.EntityId) : new Payment();
             var client = _repository.Find<Client>(input.ParentId);
             var baseSessionRate = _repository.Query<BaseSessionRate>().FirstOrDefault();
             var payment = input.EntityId > 0 ? client.Payments.FirstOrDefault(x => x.EntityId == input.EntityId) : new Payment();
@@ -78,7 +77,6 @@ namespace MF.Web.Areas.Billing.Controllers
             model._sessionRateDto = sessionRatesDto;
             model._sessionsAvailable = clientSessionsDto;
             model._Title = WebLocalizationKeys.PAYMENT_INFORMATION.ToFormat(client.FullNameFNF);
-            model._deleteUrl = UrlContext.GetUrlForAction<ClientPurchaseController>(x=>x.Delete(null));
             model.ParentId = client.EntityId;
             model._saveUrl = UrlContext.GetUrlForAction<ClientPurchaseController>(x => x.Save(null));
             return new CustomJsonResult(model);
@@ -95,11 +93,17 @@ namespace MF.Web.Areas.Billing.Controllers
             var payment =  client.Payments.FirstOrDefault(x=>x.EntityId == input.EntityId);
             var model = Mapper.Map<Payment, PaymentViewModel>(payment);
             model._Title = WebLocalizationKeys.PAYMENT_INFORMATION.ToFormat(client.FullNameFNF);
+            model._deleteUrl = UrlContext.GetUrlForAction<ClientPurchaseController>(x => x.Delete(null));
+            model.ParentId = client.EntityId;
             return new CustomJsonResult(model);
         }
 
         public CustomJsonResult Delete(ViewModel input)
         {
+            if (!UserPermissionService.Allow("/Payment/AddUpdate"))
+            {
+                return new CustomJsonResult(new Notification { Success = false, Message = "You do not have permission to delete payments." });
+            }
             _logger.LogInfo("Delete request for PaymentId {0}".ToFormat(input.EntityId));   
             var client = _repository.Find<Client>(input.ParentId);
             var payment = client.Payments.FirstOrDefault(x => x.EntityId == input.EntityId);
@@ -121,21 +125,50 @@ namespace MF.Web.Areas.Billing.Controllers
         private void removeSessionsByPayment(Client client, Payment payment)
         {
             _logger.LogInfo("Removing Sessions for ClientId: {0}, by paymentId: {1}", client.EntityId, payment.EntityId);
-            var sessions = client.Sessions.Where(x => x.PurchaseBatchNumber == payment.PaymentBatchId.ToString());
+            var batch = payment.PaymentBatchId.ToString();
+            // lists, not live queries: the loops below change the very fields they filter on
+            var spares = client.Sessions
+                .Where(x => x.PurchaseBatchNumber != batch && !x.SessionUsed)
+                .OrderBy(x => x.CreatedDate)
+                .ToList();
+            var sessions = client.Sessions.Where(x => x.PurchaseBatchNumber == batch).ToList();
+
             sessions.Where(x => x.SessionUsed).ForEachItem(y =>
             {
-                y.InArrears = true;
-                y.PurchaseBatchNumber = string.Empty;
+                var unused = spares.FirstOrDefault(x => x.AppointmentType == y.AppointmentType);
+                if(unused!=null)
+                {
+                    // a session from another payment takes over this appointment
+                    spares.Remove(unused);
+                    unused.Date = y.Date;
+                    unused.Appointment = y.Appointment;
+                    unused.Trainer = y.Trainer;
+                    unused.TrainerVerified = y.TrainerVerified;
+                    unused.SessionUsed = true;
+                    client.RemoveSession(y);
+                } else {
+                    y.InArrears = true;
+                    y.PurchaseBatchNumber = string.Empty;
+                }
             });
-            sessions.Where(x => !x.SessionUsed).ForEachItem(client.RemoveSession);
+            sessions.Where(x => !x.SessionUsed).ToList().ForEachItem(client.RemoveSession);
         }
 
         public CustomJsonResult DeleteMultiple(BulkActionViewModel input)
         {
+            if (!UserPermissionService.Allow("/Payment/AddUpdate"))
+            {
+                return new CustomJsonResult(new Notification { Success = false, Message = "You do not have permission to delete payments." });
+            }
             var client = _repository.Find<Client>(input.ParentId);
             var rulesEngineBase = ObjectFactory.Container.GetInstance<RulesEngineBase>("DeletePaymentRules");
             IValidationManager validationManager = new ValidationManager(_repository);
-            
+            if (input.EntityIds == null || !input.EntityIds.Any())
+            {
+                // delete pressed with nothing ticked
+                return new CustomJsonResult(new Notification { Success = true });
+            }
+
             input.EntityIds.ForEachItem(x =>
             {
                 var payment = client.Payments.FirstOrDefault(i => i.EntityId == x);

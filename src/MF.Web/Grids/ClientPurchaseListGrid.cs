@@ -15,13 +15,10 @@ namespace MF.Web.Grids
         protected override Grid<Payment> BuildGrid()
         {
             GridBuilder.LinkColumnFor(x => x.CreatedDate)
-                .ToPerformAction(ColumnAction.AddUpdateItem)
-                .ToolTip(WebLocalizationKeys.EDIT_ITEM)
-                .SecurityOperation("/Payment/AddUpdate");
-            GridBuilder.LinkColumnFor(x => x.CreatedDate)
                 .ToPerformAction(ColumnAction.DisplayItem)
-                .ToolTip(WebLocalizationKeys.DISPLAY_ITEM)
-                .SecurityOperation("/Payment/Display");
+                .ToolTip(WebLocalizationKeys.DISPLAY_ITEM);
+            // no SecurityOperation: admins are denied "/Payment/Display" (it used to pick
+            // between the edit and read-only links), and everyone gets the read-only screen now
             GridBuilder.DisplayFor(x => x.PaymentTotal);
             GridBuilder.SetSearchField(x => x.CreatedDate);
             GridBuilder.SetDefaultSortColumn(x => x.CreatedDate);
