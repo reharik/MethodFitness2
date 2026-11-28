@@ -6,7 +6,7 @@ name: e2e
 # Nothing is uploaded from these runs. QA's database is a copy of production,
 # so traces and screenshots would contain real names.
 
-# Starts by itself when "build + deploy QA" finishes a push to qa (so the code
+# Starts by itself when "build and deploy QA" finishes a push to qa (so the code
 # under test is on QA), and can be started by hand from the Actions tab.
 #
 # Because it is started by another workflow, GitHub always uses the copy of this
@@ -16,7 +16,9 @@ name: e2e
 # what a pull request shows and what a branch rule can require.
 on:
   workflow_run:
-    workflows: ['build + deploy QA']
+    # Matched as a pattern, not plain text: keep *, +, ? and [ ] out of the
+    # build workflow's name or this never starts (a "+" in it did exactly that).
+    workflows: ['build and deploy QA']
     types: [completed]
   workflow_dispatch:
     inputs:
