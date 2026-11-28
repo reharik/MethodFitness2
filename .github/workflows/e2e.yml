@@ -6,25 +6,46 @@ name: e2e
 # Nothing is uploaded from these runs. QA's database is a copy of production,
 # so traces and screenshots would contain real names.
 
-# Runs as the last stage of the build workflow (build -> deploy to QA -> these
-# tests), and can be started by hand from the Actions tab.
+# Starts by itself when "build + deploy QA" finishes a push (so the code under
+# test is on QA), and can be started by hand from the Actions tab.
+#
+# Because it is started by another workflow, GitHub always uses the copy of this
+# file on the default branch (production) and files the run under that branch.
+# The tests themselves are checked out from the commit that was deployed, and
+# the result is written back to that commit as a status named "e2e", which is
+# what a pull request shows and what a branch rule can require.
 on:
-  workflow_call:
+  workflow_run:
+    workflows: ['build + deploy QA']
+    types: [completed]
   workflow_dispatch:
     inputs:
       suite:
         description: 'test (the suite) or recon (print screen outlines)'
         default: test
 
+run-name: >-
+  ${{ github.event_name == 'workflow_run'
+      && format('e2e: {0} ({1})', github.event.workflow_run.display_title, github.event.workflow_run.head_branch)
+      || 'e2e: by hand' }}
+
 permissions:
   contents: read
+  actions: read      # to see whether a newer build has replaced this one on QA
+  statuses: write    # to report the result on the commit that was tested
 
+# Same group as the build workflow: a deploy waits for a test run and the other
+# way round, one at a time against the small QA box.
 concurrency:
-  group: e2e-qa        # one run at a time against the small QA box
+  group: qa-pipeline
   cancel-in-progress: false
 
 jobs:
   e2e:
+    # Only after a push that built and deployed; a pull-request build deploys nothing.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -33,26 +54,62 @@ jobs:
     env:
       E2E_USER: ${{ secrets.E2E_USER }}
       E2E_PASS: ${{ secrets.E2E_PASS }}
+      GH_TOKEN: ${{ github.token }}
+      TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
+      # This run may have waited behind a newer push. If so QA no longer holds
+      # this commit, and the newer build's own test run will cover it.
+      - name: Check this build is still the one on QA
+        id: fresh
+        if: github.event_name == 'workflow_run'
+        working-directory: .
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?event=push&status=success&per_page=1" --jq '.workflow_runs[0].id')
+          if [ "$latest" != "${{ github.event.workflow_run.id }}" ]; then
+            echo "::notice::A newer build is on QA (run $latest); skipping the tests for this one."
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Mark the commit as being tested
+        if: github.event_name == 'workflow_run' && steps.fresh.outputs.stale != 'true'
+        working-directory: .
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$TESTED_SHA" -f state=pending -f context=e2e \
+            -f description='Browser tests are running against QA' -f target_url="$RUN_URL" > /dev/null
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-node@v4
+        if: steps.fresh.outputs.stale != 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: tests/e2e/package-lock.json
       - run: npm ci
+        if: steps.fresh.outputs.stale != 'true'
       - run: npx playwright install --with-deps chromium
+        if: steps.fresh.outputs.stale != 'true'
       - name: Check the QA site answers
+        if: steps.fresh.outputs.stale != 'true'
         run: |
           code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 http://qa.reports.methodfit.net/ || true)
           echo "QA answered HTTP $code"
           case "$code" in 2*|3*) ;; *) echo "::error::QA is not reachable (HTTP $code). Start it on the server with: Start-WebAppPool MethodFitness_QA"; exit 1;; esac
       - name: Run the tests
-        if: github.event.inputs.suite != 'recon'
+        if: steps.fresh.outputs.stale != 'true' && github.event.inputs.suite != 'recon'
         # While tests are being written, tests/e2e/.only may name the spec files to run.
         run: |
           if [ -s .only ]; then echo "running only: $(cat .only)"; npx playwright test $(cat .only); else npm test; fi
       # Exploration output used while writing tests; runs when tests/e2e/.run-recon exists.
       - name: Print screen outlines
-        if: always() && (github.event.inputs.suite == 'recon' || hashFiles('tests/e2e/.run-recon') != '')
+        if: always() && steps.fresh.outputs.stale != 'true' && (github.event.inputs.suite == 'recon' || hashFiles('tests/e2e/.run-recon') != '')
         run: npm run recon
+      # Runs started by hand report nothing: QA may hold any build at that point.
+      - name: Report the result on the commit
+        if: always() && github.event_name == 'workflow_run' && steps.fresh.outputs.stale != 'true'
+        working-directory: .
+        run: |
+          state=failure; text='Browser tests failed against QA'
+          if [ "${{ job.status }}" = "success" ]; then state=success; text='Browser tests passed against QA'; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$TESTED_SHA" -f state=$state -f context=e2e \
+            -f description="$text" -f target_url="$RUN_URL" > /dev/null
