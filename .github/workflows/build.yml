@@ -19,9 +19,10 @@ on:
       - production
       - qa
       - 'feature/**'
+  # Pull requests into qa are built. Pull requests into production are not:
+  # they come from qa, whose latest commit was built when it was pushed.
   pull_request:
     branches:
-      - production
       - qa
   workflow_dispatch:
 
