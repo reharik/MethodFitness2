@@ -1,0 +1,25 @@
+name: source branch
+
+# production only takes pull requests from qa, so everything that reaches PROD
+# has been on the QA site and through the browser tests there. GitHub has no
+# setting for "only from this branch"; this check is what the branch rule requires.
+on:
+  pull_request:
+    branches: [production]
+
+permissions:
+  contents: read
+
+jobs:
+  from-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: The pull request must come from qa
+        env:
+          HEAD: ${{ github.head_ref }}
+        run: |
+          if [ "$HEAD" != "qa" ]; then
+            echo "::error::Pull requests into production come from qa, not '$HEAD'. Merge this into qa first."
+            exit 1
+          fi
