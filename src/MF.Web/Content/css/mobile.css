@@ -77,7 +77,9 @@
     .fc-header .ui-state-default { padding: 5px 9px; }
     .ui-dialog .ui-dialog-buttonpane button { padding: 5px 12px; font-size: 15px; }
     /* icons in list rows (the payments icon on the client list, say): big enough to hit */
-    .ui-jqgrid tr.jqgrow td .imageButtonColumn img { width: 30px; height: 30px; vertical-align: middle; }
+    /* max-width: the site-wide "images never wider than their box" rule was holding the
+       width at the old size while the height grew */
+    .ui-jqgrid tr.jqgrow td .imageButtonColumn img { width: 30px; height: 30px; max-width: none; vertical-align: middle; }
 }
 
 /* ---------- phones ---------- */
