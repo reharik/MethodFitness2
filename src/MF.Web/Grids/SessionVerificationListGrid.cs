@@ -15,10 +15,10 @@ namespace MF.Web.Grids
         protected override Grid<TrainerSessionDto> BuildGrid()
         {
             GridBuilder.DisplayFor(x => x.FullName);
-            GridBuilder.DisplayFor(x => x.AppointmentDate);
+            GridBuilder.DisplayFor(x => x.AppointmentDate).DisplayHeader("Appt Date");
             GridBuilder.DisplayFor(x => x.Type);
-            GridBuilder.DisplayFor(x => x.PricePerSession);
-            GridBuilder.DisplayFor(x => x.TrainerPercentage);
+            GridBuilder.DisplayFor(x => x.PricePerSession).DisplayHeader("$/Session");
+            GridBuilder.DisplayFor(x => x.TrainerPercentage).DisplayHeader("Trainer %");
             GridBuilder.DisplayFor(x => x.TrainerPay);
             GridBuilder.HideColumnFor(x => x.InArrears);
             GridBuilder.SetSearchField(x => x.LastName);
