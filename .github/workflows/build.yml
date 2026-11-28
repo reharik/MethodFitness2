@@ -334,7 +334,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          .github/scripts/pr-note.sh "$GITHUB_SHA" "\`${GITHUB_SHA:0:7}\` is on QA now, ready to try at http://qa.reports.methodfit.net. The browser tests start next."
+          .github/scripts/pr-note.sh "$GITHUB_SHA" "\`${GITHUB_SHA:0:7}\` is on QA now, ready to try at https://qa.reports.methodfit.net. The browser tests start next."
 
   # Shows on the merged pull request that the build or the deploy did not finish.
   report-failure:

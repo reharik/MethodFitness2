@@ -1,6 +1,6 @@
 name: e2e
 
-# Browser tests against the QA site (http://qa.reports.methodfit.net).
+# Browser tests against the QA site (https://qa.reports.methodfit.net).
 # QA must be running on the server:  Start-WebAppPool MethodFitness_QA
 #
 # Nothing is uploaded from these runs. QA's database is a copy of production,
@@ -103,7 +103,7 @@ jobs:
       - name: Check the QA site answers
         if: steps.fresh.outputs.stale != 'true'
         run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 http://qa.reports.methodfit.net/ || true)
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 https://qa.reports.methodfit.net/ || true)
           echo "QA answered HTTP $code"
           case "$code" in 2*|3*) ;; *) echo "::error::QA is not reachable (HTTP $code). Start it on the server with: Start-WebAppPool MethodFitness_QA"; exit 1;; esac
       - name: Run the tests
