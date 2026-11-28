@@ -11,7 +11,6 @@
         @if (Model.LoggedIn)
             {
             <a href="" class="first" id="userSettings">@Model.User.FullNameFNF </a>
-            <a href="">Help</a>
                 @Html.ActionLink(WebLocalizationKeys.LOG_OUT.ToString(), "Logout", "Login")
             }
         else

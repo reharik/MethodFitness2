@@ -218,6 +218,8 @@ namespace CC.Core.Core.Html.Grid
         Integer,
         Number,
         EMail,
+        // drawn as a tel: link by $.fn.fmatter.phone in cc.gridHelpers.js
+        Phone,
         Date,
         Currency,
         Checkbox,

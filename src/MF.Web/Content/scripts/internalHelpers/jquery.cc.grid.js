@@ -11,27 +11,21 @@ if (typeof cc.grid == 'undefined') {
 (function($) {
    $.fn.AsGrid = function(gridDefinition, userOptions) {
         if(!this)return;
-        var colModel = cc.grid.columnService.columnModel(gridDefinition);
-        // Phones show lists in larger type (mobile.css), so each column gets more room.
-        if (MF.isPhone()) {
-            $.each(colModel, function(i, col) {
-                col.width = Math.round((parseInt(col.width, 10) || 100) * 1.35);
-            });
-        }
         var gridDefaultOptions = {
             url: gridDefinition.Url,
             datatype: 'json',
             mtype: 'GET',
             colNames: cc.grid.columnService.columnNames(gridDefinition),
-            colModel: colModel,
+            colModel: cc.grid.columnService.columnModel(gridDefinition),
             rowNum: 10000,
             scroll:false,
             altRows:true,
 //            height:"100%",
             width:"100%",
             autowidth:true,
-            // On a phone the columns keep a readable width and the list scrolls sideways,
-            // rather than every column being squeezed into the screen.
+            // On a phone the list scrolls sideways rather than squeezing every column into
+            // the screen, and each column is sized to what is in it once the rows are drawn
+            // (fitColumnsToContent, below).
             shrinkToFit: !MF.isPhone(),
             multiselect: true,
             // here we move the value of the entityId to ParentId since it's the Id of the containing element
@@ -48,6 +42,8 @@ if (typeof cc.grid == 'undefined') {
                 $("div.form-scroll-inner").height( window.innerHeight-180);
                 $(this).setGridHeight($("div.form-scroll-inner").height()-36  );
                 MF.vent.trigger("gridComplete");
+                // after the screens have had their say: some rewrite cell text on gridComplete
+                if (MF.isPhone()) { cc.gridHelper.fitColumnsToContent($(this)); }
             },
             sortorder: "asc",
             sortname:gridDefinition.DefaultSortColumn ? gridDefinition.DefaultSortColumn :"", //  cc.grid.columnService.defaultSortColumnName(gridDefinition),

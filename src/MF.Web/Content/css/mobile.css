@@ -14,13 +14,26 @@
 
 /* ---------- phones, and tablets held upright ---------- */
 @media (max-width: 900px) {
-    #main-header { min-width: 0; }
+    /* a slim bar: Menu on the left, a small logo beside it, name / help / log out on the right */
+    #main-header { min-width: 0; height: 46px; background-image: none; }
+    #main-header:after {
+        content: "";
+        position: absolute;
+        left: 88px;
+        top: 3px;
+        width: 40px;
+        height: 40px;
+        /* the full-size header picture, scaled down and cropped to its logo */
+        background: url(../images/header-title.gif) no-repeat 0 0;
+        background-size: auto 40px;
+        border-radius: 5px;
+    }
 
     #menuToggle {
         display: block;
         position: absolute;
-        right: 8px;
-        bottom: 6px;
+        left: 8px;
+        top: 7px;
         padding: 6px 14px;
         font-size: 14px;
         font-weight: bold;
@@ -29,6 +42,9 @@
         border: 1px solid #23475f;
         border-radius: 4px;
     }
+
+    #login-links { top: 15px; right: 8px; }
+    #login-links a { font-size: 12px; padding: 4px 6px 4px 8px; }
 
     /* !important: the menu's own script shows it with an inline style */
     #left-navigation {
@@ -60,6 +76,10 @@
     .fc-agenda-slots td div { height: 28px; }
     .fc-header .ui-state-default { padding: 5px 9px; }
     .ui-dialog .ui-dialog-buttonpane button { padding: 5px 12px; font-size: 15px; }
+    /* icons in list rows (the payments icon on the client list, say): big enough to hit */
+    /* max-width: the site-wide "images never wider than their box" rule was holding the
+       width at the old size while the height grew */
+    .ui-jqgrid tr.jqgrow td .imageButtonColumn img { width: 30px; height: 30px; max-width: none; vertical-align: middle; }
 }
 
 /* ---------- phones ---------- */
