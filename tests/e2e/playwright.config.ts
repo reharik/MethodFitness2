@@ -14,7 +14,7 @@ export default defineConfig({
   // not the built-in reporters: see support/quiet-reporter.ts for why
   reporter: [['./support/quiet-reporter.ts']],
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? 'http://qa.reports.methodfit.net',
+    baseURL: process.env.E2E_BASE_URL ?? 'https://qa.reports.methodfit.net',
     trace: 'off',
     screenshot: 'off',
     video: 'off',
