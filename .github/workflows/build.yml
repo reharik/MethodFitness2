@@ -1,4 +1,4 @@
-name: build + deploy QA
+name: build and deploy QA
 
 # Builds the .NET Framework 4.8 solution on a Windows runner and publishes the
 # MF.Web site as a deployable build. What else happens depends on the branch:
