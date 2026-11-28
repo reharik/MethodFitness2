@@ -1,7 +1,10 @@
-name: build
+name: build + deploy QA
 
-# Builds the .NET Framework 4.8 solution on a Windows runner and uploads the
-# MF.Web site as a deployable artifact. Replaces the old local Grunt + msbuild flow.
+# Builds the .NET Framework 4.8 solution on a Windows runner, publishes the
+# MF.Web site as a deployable build and, on a push, puts it on the QA site.
+# When this run is green the code is on QA. The browser tests are a separate
+# workflow (e2e.yml) that starts when this one finishes, so each has its own
+# line in the Actions list.
 
 on:
   push:
@@ -19,6 +22,7 @@ permissions:
 
 # One pipeline at a time: there is a single QA site, and a deploy in the middle
 # of a test run breaks that run. A newer push waits, then replaces older waiting ones.
+# e2e.yml uses the same group, so a deploy also waits for a test run to finish.
 concurrency:
   group: qa-pipeline
   cancel-in-progress: false
@@ -258,6 +262,14 @@ jobs:
       id-token: write
       contents: read
     steps:
+      # e2e.yml is started by this workflow finishing, and GitHub only does that
+      # for a workflow file on the default branch. Stop here rather than deploy
+      # builds that nothing will test.
+      - name: Check the browser tests will follow
+        if: github.event.repository.default_branch != 'production'
+        run: |
+          echo "::error::The default branch is '${{ github.event.repository.default_branch }}'. Set it to 'production' (Settings > General) or the e2e workflow will not start."
+          exit 1
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
@@ -282,11 +294,3 @@ jobs:
             aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" --query StandardErrorContent --output text | tail -n 20
             echo "::error::deploy to QA ended with status $status"; exit 1
           fi
-
-  # Browser tests against the QA site that was just deployed.
-  e2e:
-    needs: deploy-qa
-    permissions:
-      contents: read
-    uses: ./.github/workflows/e2e.yml
-    secrets: inherit
