@@ -76,6 +76,8 @@
     .fc-agenda-slots td div { height: 28px; }
     .fc-header .ui-state-default { padding: 5px 9px; }
     .ui-dialog .ui-dialog-buttonpane button { padding: 5px 12px; font-size: 15px; }
+    /* icons in list rows (the payments icon on the client list, say): big enough to hit */
+    .ui-jqgrid tr.jqgrow td .imageButtonColumn img { width: 30px; height: 30px; vertical-align: middle; }
 }
 
 /* ---------- phones ---------- */
