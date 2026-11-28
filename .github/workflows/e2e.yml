@@ -6,8 +6,8 @@ name: e2e
 # Nothing is uploaded from these runs. QA's database is a copy of production,
 # so traces and screenshots would contain real names.
 
-# Starts by itself when "build + deploy QA" finishes a push (so the code under
-# test is on QA), and can be started by hand from the Actions tab.
+# Starts by itself when "build + deploy QA" finishes a push to qa (so the code
+# under test is on QA), and can be started by hand from the Actions tab.
 #
 # Because it is started by another workflow, GitHub always uses the copy of this
 # file on the default branch (production) and files the run under that branch.
@@ -33,6 +33,7 @@ permissions:
   contents: read
   actions: read      # to see whether a newer build has replaced this one on QA
   statuses: write    # to report the result on the commit that was tested
+  pull-requests: write   # and on the pull request that was merged into qa
 
 # Same group as the build workflow: a deploy waits for a test run and the other
 # way round, one at a time against the small QA box.
@@ -42,10 +43,11 @@ concurrency:
 
 jobs:
   e2e:
-    # Only after a push that built and deployed; a pull-request build deploys nothing.
+    # Only after a push to qa, the one branch that is deployed to the QA site.
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+       && github.event.workflow_run.head_branch == 'qa')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -65,7 +67,7 @@ jobs:
         if: github.event_name == 'workflow_run'
         working-directory: .
         run: |
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?event=push&status=success&per_page=1" --jq '.workflow_runs[0].id')
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?branch=qa&event=push&status=success&per_page=1" --jq '.workflow_runs[0].id')
           if [ "$latest" != "${{ github.event.workflow_run.id }}" ]; then
             echo "::notice::A newer build is on QA (run $latest); skipping the tests for this one."
             echo "stale=true" >> "$GITHUB_OUTPUT"
@@ -113,3 +115,6 @@ jobs:
           if [ "${{ job.status }}" = "success" ]; then state=success; text='Browser tests passed against QA'; fi
           gh api "repos/$GITHUB_REPOSITORY/statuses/$TESTED_SHA" -f state=$state -f context=e2e \
             -f description="$text" -f target_url="$RUN_URL" > /dev/null
+          if [ -x .github/scripts/pr-note.sh ]; then
+            .github/scripts/pr-note.sh "$TESTED_SHA" "$text for \`${TESTED_SHA:0:7}\`. [See the run]($RUN_URL)" || true
+          fi

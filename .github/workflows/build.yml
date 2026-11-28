@@ -1,30 +1,39 @@
 name: build + deploy QA
 
-# Builds the .NET Framework 4.8 solution on a Windows runner, publishes the
-# MF.Web site as a deployable build and, on a push, puts it on the QA site.
-# When this run is green the code is on QA. The browser tests are a separate
-# workflow (e2e.yml) that starts when this one finishes, so each has its own
-# line in the Actions list.
+# Builds the .NET Framework 4.8 solution on a Windows runner and publishes the
+# MF.Web site as a deployable build. What else happens depends on the branch:
+#
+#   feature/**   build only
+#   qa           build, then deploy to the QA site; the browser tests (e2e.yml,
+#                its own line in the Actions list) start when this run is green.
+#                Progress shows at the top of the pull request that was merged.
+#   production   build only; this is the build PROD is deployed from, by hand.
+#
+# Work goes feature -> pull request into qa -> pull request from qa into
+# production. production has already been through QA and the tests as qa, so
+# nothing is deployed or tested a second time.
 
 on:
   push:
     branches:
       - production
-      - 'modernize/**'
+      - qa
       - 'feature/**'
   pull_request:
     branches:
       - production
+      - qa
   workflow_dispatch:
 
 permissions:
   contents: write   # the last step publishes the build as a prerelease
 
-# One pipeline at a time: there is a single QA site, and a deploy in the middle
-# of a test run breaks that run. A newer push waits, then replaces older waiting ones.
-# e2e.yml uses the same group, so a deploy also waits for a test run to finish.
+# Pushes to qa go one at a time: there is a single QA site, and a deploy in the
+# middle of a test run breaks that run. A newer push waits, then replaces older
+# waiting ones. e2e.yml uses the same group, so a deploy also waits for a test
+# run to finish. Other branches never touch QA and only queue behind themselves.
 concurrency:
-  group: qa-pipeline
+  group: ${{ (github.event_name == 'push' && github.ref_name == 'qa') && 'qa-pipeline' || format('build-{0}', github.ref) }}
   cancel-in-progress: false
 
 env:
@@ -32,6 +41,26 @@ env:
   CONFIGURATION: Release
 
 jobs:
+  # Shows on the merged pull request that its build has started.
+  announce:
+    if: github.event_name == 'push' && github.ref_name == 'qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Note on the pull request
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          .github/scripts/pr-note.sh "$GITHUB_SHA" "Building \`${GITHUB_SHA:0:7}\` for QA. [Follow the run]($RUN_URL)"
+
   build:
     runs-on: windows-2022   # same OS family as the production server
     timeout-minutes: 20
@@ -148,8 +177,9 @@ jobs:
 
       # A rolling prerelease gives the server a plain download URL for a build, so
       # deploying does not need a browser or a GitHub login on the box.
-      #   production branch  -> tag "qa-latest"      (what Deploy-MethodFit.ps1 fetches by default)
-      #   any other branch   -> tag "qa-<branch>"    (deploy with -Build qa-<branch>)
+      #   production branch  -> tag "qa-latest"      (what Deploy-MethodFit.ps1 fetches by default;
+      #                                               the name is from when production deployed to QA)
+      #   any other branch   -> tag "qa-<branch>"    (deploy with -Build qa-<branch>; the qa branch is "qa-qa")
       # Keeping them apart means an unreviewed branch can never be what a plain
       # "deploy to PROD" picks up.
       - name: Publish the build as a prerelease
@@ -249,18 +279,19 @@ jobs:
           $c.Close()
           Write-Host 'refresh script OK'
 
-  # Tells the server to deploy the build just published to the QA site.
+  # Tells the server to deploy the build just published to the QA site. qa only.
   # GitHub proves its identity to AWS (no stored keys) and may run exactly one
   # Systems Manager document, MethodFit-DeployQA, which is fixed to -Target QA.
   # PROD is never deployed from here: that stays a command typed on the server.
   deploy-qa:
     needs: build
-    if: github.event_name == 'push' && needs.build.outputs.build_tag != ''
+    if: github.event_name == 'push' && github.ref_name == 'qa' && needs.build.outputs.build_tag != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       id-token: write
       contents: read
+      pull-requests: write
     steps:
       # e2e.yml is started by this workflow finishing, and GitHub only does that
       # for a workflow file on the default branch. Stop here rather than deploy
@@ -294,3 +325,33 @@ jobs:
             aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" --query StandardErrorContent --output text | tail -n 20
             echo "::error::deploy to QA ended with status $status"; exit 1
           fi
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Note on the pull request
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          .github/scripts/pr-note.sh "$GITHUB_SHA" "\`${GITHUB_SHA:0:7}\` is on QA now, ready to try at http://qa.reports.methodfit.net. The browser tests start next."
+
+  # Shows on the merged pull request that the build or the deploy did not finish.
+  report-failure:
+    needs: [build, deploy-qa]
+    if: failure() && github.event_name == 'push' && github.ref_name == 'qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Note on the pull request
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          .github/scripts/pr-note.sh "$GITHUB_SHA" "The build or the deploy to QA failed for \`${GITHUB_SHA:0:7}\`. [See the run]($RUN_URL)"
