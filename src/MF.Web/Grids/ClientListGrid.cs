@@ -20,8 +20,8 @@ namespace MF.Web.Grids
                 .ToPerformAction(ColumnAction.AddUpdateItem)
                 .ToolTip(WebLocalizationKeys.EDIT_ITEM);
             GridBuilder.DisplayFor(x => x.FirstName);
-            GridBuilder.DisplayFor(x => x.Email);
-            GridBuilder.DisplayFor(x => x.MobilePhone);
+            GridBuilder.DisplayFor(x => x.Email).FormatValue(GridColumnFormatter.EMail);
+            GridBuilder.DisplayFor(x => x.MobilePhone).FormatValue(GridColumnFormatter.Phone);
             GridBuilder.ImageButtonColumn().ForAction<ClientPurchaseListController>(x => x.ItemList(null))
                 .ToPerformAction(ColumnAction.Redirect).ImageName("client_payment.png");
             GridBuilder.SetSearchField(x => x.LastName);

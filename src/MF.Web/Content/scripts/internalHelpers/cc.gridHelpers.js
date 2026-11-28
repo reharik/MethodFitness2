@@ -1,4 +1,17 @@
 
+// A list column marked .FormatValue(GridColumnFormatter.Phone) is drawn as a tel: link,
+// the same way the grid's own "email" formatter draws a mailto: link. The number is shown
+// as it was typed; the link carries only its digits (and a leading +).
+$.fn.fmatter.phone = function(cellval, opts) {
+    if($.fmatter.isEmpty(cellval)) {
+        return $.fn.fmatter.defaultFormat(cellval, opts);
+    }
+    var number = String(cellval).replace(/[^0-9+]/g, "");
+    // too few digits to be a phone number (a note typed into the field, say): leave it as text
+    if(number.replace("+", "").length < 7) { return cellval; }
+    return "<a href=\"tel:" + number + "\">" + cellval + "</a>";
+};
+
 cc.gridMultiSelect = (function(){
     return {
         getCheckedBoxes: function(gridContainerName) {
