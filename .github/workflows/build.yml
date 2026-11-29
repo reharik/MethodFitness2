@@ -7,11 +7,13 @@ name: build and deploy QA
 #   qa           build, then deploy to the QA site; the browser tests (e2e.yml,
 #                its own line in the Actions list) start when this run is green.
 #                Progress shows at the top of the pull request that was merged.
-#   production   build only; this is the build PROD is deployed from, by hand.
+#   production   build, then deploy to PROD and check the site answers.
 #
 # Work goes feature -> pull request into qa -> pull request from qa into
 # production. production has already been through QA and the tests as qa, so
-# nothing is deployed or tested a second time.
+# it is not tested a second time: merging into production is deploying to PROD.
+# Database or Web.config changes a release needs must be on PROD before that
+# merge, and must work with the code PROD is already running.
 
 on:
   push:
@@ -283,7 +285,6 @@ jobs:
   # Tells the server to deploy the build just published to the QA site. qa only.
   # GitHub proves its identity to AWS (no stored keys) and may run exactly one
   # Systems Manager document, MethodFit-DeployQA, which is fixed to -Target QA.
-  # PROD is never deployed from here: that stays a command typed on the server.
   deploy-qa:
     needs: build
     if: github.event_name == 'push' && github.ref_name == 'qa' && needs.build.outputs.build_tag != ''
@@ -335,6 +336,73 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           .github/scripts/pr-note.sh "$GITHUB_SHA" "\`${GITHUB_SHA:0:7}\` is on QA now, ready to try at https://qa.reports.methodfit.net. The browser tests start next."
+
+  # Deploys the build just published to PROD. Only the production branch can:
+  # the AWS role used here trusts that branch alone and may run exactly one
+  # Systems Manager document, MethodFit-DeployPROD, which is fixed to -Target PROD
+  # and takes no build name (the server fetches production's build, "qa-latest").
+  # A branch rule lets production change only by a pull request from qa whose
+  # browser tests passed.
+  deploy-prod:
+    needs: build
+    if: github.event_name == 'push' && github.ref_name == 'production' && needs.build.outputs.build_tag == 'qa-latest'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      id-token: write
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_PROD_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-2
+      - name: Deploy to PROD
+        env:
+          INSTANCE_ID: ${{ secrets.AWS_INSTANCE_ID }}
+        run: |
+          id=$(aws ssm send-command --document-name MethodFit-DeployPROD --instance-ids "$INSTANCE_ID" \
+                 --comment "deploy production ($GITHUB_SHA)" --query Command.CommandId --output text)
+          echo "sent deploy to PROD"
+          status=Pending
+          for i in $(seq 1 90); do
+            sleep 5
+            status=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)
+            case "$status" in Pending|InProgress|Delayed) ;; *) break ;; esac
+          done
+          # The script's last lines name the backup it took and the command that restores it.
+          aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" --query StandardOutputContent --output text | tail -n 25
+          if [ "$status" != "Success" ]; then
+            aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" --query StandardErrorContent --output text | tail -n 20
+            echo "::error::deploy to PROD ended with status $status"; exit 1
+          fi
+      # The first request after a deploy starts the app, which is slow on this box.
+      - name: Check PROD answers
+        run: |
+          for i in $(seq 1 12); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 https://methodfit.net/ || true)
+            echo "PROD answered HTTP $code"
+            case "$code" in 2*|3*) exit 0 ;; esac
+            sleep 10
+          done
+          echo "::error::PROD is not answering after the deploy (HTTP $code). The deploy step above printed the restore command."
+          exit 1
+      - name: Note on the pull request
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "${{ job.status }}" = "success" ]; then
+            text="\`${GITHUB_SHA:0:7}\` is live on PROD and https://methodfit.net answers. [Run]($RUN_URL)"
+          else
+            text="The deploy of \`${GITHUB_SHA:0:7}\` to PROD did not finish cleanly. Check https://methodfit.net and [the run]($RUN_URL)."
+          fi
+          .github/scripts/pr-note.sh "$GITHUB_SHA" "$text" production
 
   # Shows on the merged pull request that the build or the deploy did not finish.
   report-failure:
