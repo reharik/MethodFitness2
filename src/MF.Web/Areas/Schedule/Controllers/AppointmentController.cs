@@ -69,15 +69,15 @@ namespace MF.Web.Areas.Schedule.Controllers
             var locations = _selectListItemService.CreateList<Location>(x => x.Name, x => x.EntityId, true);
             var userEntityId = _sessionContext.GetUserId();
             dynamic trainer = _repository.Find<User>(userEntityId);
-            // The clients that can be picked: active ones only. This list goes out with every
-            // appointment form, so for someone who schedules all clients it asks the database
-            // for just each client's id and name. (It used to load every client record,
-            // archived ones included.)
+            // The clients that can be picked, archived ones included: an appointment can be
+            // booked for an archived client. This list goes out with every appointment form,
+            // so for someone who schedules all clients it asks the database for just each
+            // client's id and name, not the whole record.
             bool schedulesAllClients = this._authorizationService.IsAllowed(trainer, "/Clients/CanScheduleAllClients");
             List<TokenInputDto> _availableClients;
             if (schedulesAllClients)
             {
-                _availableClients = this._repository.Query<Client>(x => !x.Archived)
+                _availableClients = this._repository.Query<Client>()
                     .OrderBy(x => x.LastName).ThenBy(x => x.FirstName)
                     .Select(x => new { x.EntityId, x.LastName, x.FirstName })
                     .ToList()
@@ -87,7 +87,7 @@ namespace MF.Web.Areas.Schedule.Controllers
             else
             {
                 IEnumerable<Client> ownClients = trainer.Clients;
-                _availableClients = ownClients.Where(x => !x.Archived)
+                _availableClients = ownClients
                     .OrderBy(x => x.LastName).ThenBy(x => x.FirstName)
                     .Select(x => new TokenInputDto { id = x.EntityId.ToString(), name = x.FullNameLNF })
                     .ToList();

@@ -22,9 +22,9 @@ export async function saveAppointment(page: Page, trainer: TestTrainer, client: 
   const form = '#editModule';
   await page.locator(`${form} [name="LocationEntityId"]`).selectOption({ index: 1 });
   await page.locator(`${form} [name="TrainerEntityId"]`).selectOption(trainer.id);
-  await pickToken(page, `${form} #token-input-ClientsDtos`, client.lastName.slice(0, 12), client.lastName);
+  await pickToken(page, `${form} #token-input-ClientsDtos`, client.lastName, client.lastName);
   // the form only allows Pair once a second client is on the appointment, and forces it then
-  for (const partner of partners) await pickToken(page, `${form} #token-input-ClientsDtos`, partner.lastName.slice(0, 12), partner.lastName);
+  for (const partner of partners) await pickToken(page, `${form} #token-input-ClientsDtos`, partner.lastName, partner.lastName);
   await page.locator(`${form} [name="AppointmentType"]`).selectOption({ label: type });
   await setField(page, form, 'Notes', notes);
   expectSaved(await submitAndRead(page, () => dialogButton(page, 'Save').click()));
